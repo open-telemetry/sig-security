@@ -38,4 +38,5 @@ a URL is given, the repository it points at is used as the source.
 | `--apply` | Create the issue and close the advisory. Without it the script prints a dry-run preview. |
 | `--repo OWNER/REPO` | Source repository. Defaults to the `$REPO` environment variable, then to `open-telemetry/opentelemetry-collector-contrib`. |
 | `--target-repo OWNER/REPO` | Repository to create the issue in. Defaults to the source repository. |
+| `--title TITLE` | Public issue title. Defaults to the advisory summary. Also replaces standalone copies of that summary in the public issue body; the advisory title is unchanged. |
 | `--label LABEL` | Label to add to the issue, repeatable. Defaults to `bug`. |
