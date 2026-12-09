@@ -1,12 +1,14 @@
 # Downgrade Advisory Tool
 
 `tools/downgrade-advisory.py` converts a GitHub security advisory into a public
-bug report. It fetches the advisory by GHSA ID, scrubs the reporter identity and
-other sensitive metadata, files a public issue that preserves the technical
-description, and closes the original advisory with a link to the new issue.
+bug report. It fetches the advisory by GHSA ID, removes some reporter details,
+files a public issue with the title and remaining description, and attempts to
+close the original advisory with a link to the issue.
 
-Use this when a maintainer decides a report does not warrant a CVE and should
-instead be tracked in the open as a regular bug.
+Use it only for reports ready for immediate public disclosure and closure.
+For confirmed vulnerabilities in the [public fix
+workflow](../security-response.md#public-fixes-for-confirmed-vulnerabilities),
+track the fix manually and keep the private report open through release.
 
 ## Prerequisites
 
@@ -14,10 +16,9 @@ The tool needs the `gh` CLI authenticated with a token that has the `repo`
 scope. The `security_events` scope is not required, since it governs code
 scanning and secret scanning rather than repository advisories.
 
-You do not need to be a repository administrator or security manager. Being a
-collaborator on the advisory is enough: GitHub grants advisory collaborators
-both read and update access, which is all the tool uses to fetch the advisory
-and then close it.
+Previewing requires read access to the advisory. Using `--apply` also requires
+permission to create issues in the target repository and to [edit and close
+the advisory](https://docs.github.com/en/rest/security-advisories/repository-advisories#update-a-repository-security-advisory).
 
 ## Usage
 

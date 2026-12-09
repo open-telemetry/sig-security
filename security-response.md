@@ -168,9 +168,13 @@ publicly disclosed.
 
 ### Non-Public Vulnerabilities
 
-If a vulnerability appears to be not publicly known or disclosed, the repository
-maintainers will engage and the reporter is requested to honor an embargo period
-in which the vulnerability is keep private until a fix can be released and
+Keep the report private during assessment. If Maintainers approve the
+[public fix workflow](#public-fixes-for-confirmed-vulnerabilities), they will
+share the public pull request link in the private report once it is open.
+
+For non-public vulnerabilities handled through the advisory workflow,
+repository maintainers will engage with the reporter and ask them to keep the
+vulnerability private during the embargo until a fix can be released and
 disclosed in an orderly manner. If the reporter has a need to disclose the
 vulnerability further, perhaps for a security conference or other obligation,
 they are asked to negotiate the disclosure date with the maintainers fixing the
@@ -268,6 +272,10 @@ When processing a vulnerability report, Maintainers should:
 1. Assess the severity and impact of the vulnerability using the
    [severity guidance](#severity)
 1. Determine if the vulnerability is already publicly known or disclosed
+1. Decide whether to approve the
+   [public fix workflow](#public-fixes-for-confirmed-vulnerabilities).
+   If approved, follow it for the rest of the response.
+   Otherwise, continue with the advisory workflow below
 1. Negotiate an embargo period, if needed
 1. Request a CVE, if needed _(Admin)_
 1. Create a Temporary Private Fork, if needed _(Admin)_
@@ -278,6 +286,27 @@ When processing a vulnerability report, Maintainers should:
 
 Steps marked _(Admin)_ require Repository Admin permissions; see the
 [Permissions Model](#permissions-model) section.
+
+### Public Fixes for Confirmed Vulnerabilities
+
+After assessing a confirmed vulnerability using the [severity
+guidance](#severity), the affected repository's Maintainers may approve a public
+fix if the vulnerability is below High (CVSS Base score below 7.0).
+As a rule of thumb, consider the public fix workflow for all confirmed
+vulnerabilities below High, including Low severity (0.1-3.9) and Medium severity
+(4.0-6.9).
+
+Before starting public work, record the approval in the private report,
+honor any applicable embargo, and coordinate disclosure timing with maintainers
+of any other affected repositories or projects. The fix may be developed and
+reviewed in a public pull request through the repository's regular process for
+bug fixes. Once the pull request is open, share its link in the private report
+so the reporter can follow or review the fix.
+
+After releasing the fix, record the fixed version in the original private
+report. Publishing a Security Advisory is optional. If Maintainers decide
+users would benefit from a notice, publish an Advisory. Otherwise, close the
+private report. It can be reopened if Maintainers later decide to publish.
 
 ### Managing Collaborators
 
@@ -408,6 +437,11 @@ If Maintainers need assistance with how to handle a security vulnerability:
 
 #### When to Request a CVE
 
+Maintainers may proceed without a CVE request for vulnerabilities approved for
+the [public fix workflow](#public-fixes-for-confirmed-vulnerabilities). If
+Maintainers choose to publish a Security Advisory, including after a public fix
+is released, apply the criteria below.
+
 When determining whether to request a CVE identifier, Maintainers should
 consider the type of OTel deliverables affected (executable vs. library) and the
 source of the vulnerability (direct vs. dependency):
@@ -491,24 +525,28 @@ non-public vulnerability information in non-secure communication channels.
 
 #### Q: How do I handle embargo periods?
 
-**A:** For non-public vulnerabilities, coordinate with the reporter to determine
-if they have a need for public disclosure, for example an upcoming security
-conference at which they want to present. Politely negotiate a timeline for
-disclosure as best you can, but understand that Reporters are under no
-obligation to OTel.  In general, ask that the Reporter not disclose the
-vulnerability beyond the conversation in the Advisory until a fix is made and
-the Advisory has been published.
+**A:** For non-public vulnerabilities handled through the advisory workflow,
+coordinate with the reporter to determine if they have a need for public
+disclosure, for example an upcoming security conference at which they want to
+present. Politely negotiate a timeline for disclosure as best you can, but
+understand that Reporters are under no obligation to OTel. In general, ask that
+the Reporter not disclose the vulnerability beyond the conversation in the
+Advisory until a fix is made and the Advisory has been published.
 
 #### Q: How do I handle a vulnerability that's already public?
 
-**A:** For publicly known vulnerabilities, prioritize creating an advisory and
-releasing a fix as quickly as possible. Note in the advisory that the
-vulnerability is already publicly known. If there is a known work-around or
-mitigation that users can implement, consider publishing an advisory with the
-work-around info until a fix can be made. This option should be balanced with
-how useful the work-around would be to users vs further advertising the
-vulnerability. If a vulnerability is so well known that multiple reports are
-being made, it can be advantageous to publish to avoid the reporting noise.
+**A:** For publicly known vulnerabilities, prioritize releasing a fix as quickly
+as possible. If Maintainers approve the
+[public fix workflow](#public-fixes-for-confirmed-vulnerabilities), follow it.
+
+When following the advisory workflow, prioritize creating an advisory and note
+that the vulnerability is already publicly known. If there is a known
+work-around or mitigation that users can implement, consider publishing an
+advisory with the work-around info until a fix can be made. This option should
+be balanced with how useful the work-around would be to users vs further
+advertising the vulnerability. If a vulnerability is so well known that
+multiple reports are being made, it can be advantageous to publish to avoid
+the reporting noise.
 
 #### Q: What do I do if a private vulnerability becomes public?
 
