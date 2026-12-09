@@ -391,6 +391,9 @@ temporarily:
 
 After the merge completes, immediately revert each of these changes.
 
+If a GitHub advisory outage blocks a release and public disclosure has been
+approved, see [Emergency: copy a private fix to a public PR](docs/downgrade-advisory.md#emergency-copy-a-private-fix-to-a-public-pr).
+
 Important notes about temporary private forks:
 
 - CI/CD integrations do not run in temporary private forks to maintain security
