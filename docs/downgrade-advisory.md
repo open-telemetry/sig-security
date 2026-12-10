@@ -1,9 +1,8 @@
 # Downgrade Advisory Tool
 
-`tools/downgrade-advisory.py` converts a GitHub security advisory into a public
-bug report. It fetches the advisory by GHSA ID, removes some reporter details,
-files a public issue with the title and remaining description, and attempts to
-close the original advisory with a link to the issue.
+`tools/downgrade-advisory.py` publishes an ordinary bug report after a
+maintainer approves the public wording. The only link between the two records
+is written to the private advisory when the tool closes it.
 
 Use it only for reports ready for immediate public disclosure and closure.
 For confirmed vulnerabilities in the [public fix
@@ -20,12 +19,44 @@ Previewing requires read access to the advisory. Using `--apply` also requires
 permission to create issues in the target repository and to [edit and close
 the advisory](https://docs.github.com/en/rest/security-advisories/repository-advisories#update-a-repository-security-advisory).
 
-## Usage
+## Prepare the public report
+
+In an approved private agent session in this repository, use the
+[`downgrade-advisory` skill](../.github/skills/downgrade-advisory/SKILL.md):
+
+```text
+/downgrade-advisory https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx
+```
+
+The skill helps the maintainer read the private discussion, identify any
+existing public work, and describe the bug accurately for users. OSS Scanner
+reports often put the useful details in a comment rather than the advisory
+description. The script requires a public title and body for these reports;
+it never copies the comments, scanner banner, or a link to the advisory into
+the issue. You can also prepare the wording yourself without using an agent.
+
+For other reports, omit `--title` or `--body-file` to use the advisory summary
+or a scrubbed description respectively. The fallback removes attribution
+lines and paragraphs naming a GitHub user or the reporter. The tool rejects
+empty bodies and recognizable advisory identifiers or scanner markers in the
+public wording. Always read the entire preview: these checks cannot decide
+what is appropriate to disclose.
+
+## Preview and publish
 
 ```bash
-python3 tools/downgrade-advisory.py GHSA-xxxx-xxxx-xxxx            # preview
-python3 tools/downgrade-advisory.py GHSA-xxxx-xxxx-xxxx --apply    # create issue
+advisory=https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx
+public=(--title "Use the configured flush interval" --body-file public-issue.txt)
+python3 tools/downgrade-advisory.py "$advisory" "${public[@]}"
+# After approving this preview, repeat it with the review ID it printed:
+python3 tools/downgrade-advisory.py "$advisory" "${public[@]}" --apply REVIEW_ID
 ```
+
+The preview shows the public repository, labels, title, and complete issue
+body. A different destination, wording, label list, or advisory update
+requires a fresh preview. If the issue is created but closing the advisory
+fails, use the printed issue URL to finish the private link and closure
+manually; do not create a second issue.
 
 The positional argument may be a bare GHSA ID or a full advisory URL such as
 `https://github.com/<owner>/<repo>/security/advisories/GHSA-xxxx-xxxx-xxxx`. When
@@ -35,8 +66,9 @@ a URL is given, the repository it points at is used as the source.
 
 | Flag | Description |
 | ---- | ----------- |
-| `--apply` | Create the issue and close the advisory. Without it the script prints a dry-run preview. |
+| `--apply REVIEW_ID` | Publish the approved preview and close the advisory. Omit for a read-only preview. |
 | `--repo OWNER/REPO` | Source repository. Defaults to the `$REPO` environment variable, then to `open-telemetry/opentelemetry-collector-contrib`. |
 | `--target-repo OWNER/REPO` | Repository to create the issue in. Defaults to the source repository. |
-| `--title TITLE` | Public issue title. Defaults to the advisory summary. Also replaces standalone copies of that summary in the public issue body; the advisory title is unchanged. |
+| `--title TITLE` | Public issue title. Required for scanner reports. Replaces standalone copies of the original summary in a fallback body. |
+| `--body-file FILE` | Public issue body, used as supplied. Use `-` for stdin. Required for scanner reports. |
 | `--label LABEL` | Label to add to the issue, repeatable. Defaults to `bug`. |
