@@ -1,8 +1,8 @@
 # Downgrade Advisory Tool
 
 `tools/downgrade-advisory.py` publishes an ordinary bug report after a
-maintainer approves the public wording. The only link between the two records
-is written to the private advisory when the tool closes it.
+maintainer approves the public wording. Tracking links point from the private
+advisory to the public issue.
 
 Use it only for reports ready for immediate public disclosure and closure.
 For confirmed vulnerabilities in the [public fix
@@ -34,6 +34,11 @@ reports often put the useful details in a comment rather than the advisory
 description. The script requires a public title and body for these reports;
 it never copies the comments, scanner banner, or a link to the advisory into
 the issue. You can also prepare the wording yourself without using an agent.
+
+After closure, the skill puts the numbered public issue link on the first
+line of the private advisory and posts the issue URL alone as a closing
+comment, so maintainers can find it at either end of the discussion. If
+using the script without the skill, finish this private handoff yourself.
 
 For other reports, omit `--title` or `--body-file` to use the advisory summary
 or a scrubbed description respectively. The fallback removes attribution
