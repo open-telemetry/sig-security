@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """downgrade-advisory.py -- Convert a security advisory into a public bug report
 
-Fetches a repository security advisory by GHSA ID, scrubs reporter
-identity and sensitive metadata, and creates a public GitHub issue
-with the technical description preserved.
+Preview an ordinary public issue, then publish the reviewed text and link
+to the issue from the private advisory. For help drafting from private
+comments, use the downgrade-advisory skill in an approved private session.
 
 This is a "downgrade" operation: the maintainer decides the report
 does not warrant a CVE and instead publishes it as a regular issue.
@@ -14,12 +14,12 @@ collaborator on the advisory.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-import textwrap
 
 DEFAULT_REPO = "open-telemetry/opentelemetry-collector-contrib"
 
@@ -29,6 +29,33 @@ ADVISORY_URL_RE = re.compile(
     r"(?P<ghsa>GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4})",
     re.IGNORECASE,
 )
+
+# An @mention of a GitHub user. The lookbehind keeps it from matching the
+# "@" inside an email address.
+MENTION_RE = re.compile(r"(?<![\w.+-])@[A-Za-z0-9][A-Za-z0-9-]{0,38}\b")
+SCANNER_RE = re.compile(r"\b(?:oss[ -]scanner|ANT-\d{4}-[A-Z0-9]{8})\b", re.I)
+ADVISORY_METADATA_RE = re.compile(
+    r"\b(?:GHSA-|CVE-\d|CWE-\d|CVSS\b)|/security(?:/advisories|-advisories)\b"
+    r"|\[(?:critical|high|medium|moderate|low)\]"
+    r"|^[ \t#>*_`-]*severity\b[ \t*_`]*(?::|$)", re.I | re.M,
+)
+
+
+def names_a_user(text, reporter_login):
+    """True if text @mentions anyone or names the reporter's bare handle.
+
+    The handle is matched with or without a leading "@" because reporters
+    usually write it bare, as in "Credit: alice".
+    """
+    if MENTION_RE.search(text):
+        return True
+    if not reporter_login:
+        return False
+    return re.search(
+        rf"(?<![A-Za-z0-9_-])@?{re.escape(reporter_login)}(?![A-Za-z0-9_-])",
+        text,
+        flags=re.IGNORECASE,
+    ) is not None
 
 
 def parse_advisory_arg(value):
@@ -80,10 +107,25 @@ def fetch_advisory(repo, ghsa_id):
 def scrub_description(description, reporter_login):
     """Remove reporter identity and sensitive metadata from description.
 
-    Strips: @mentions of the reporter, "Reported by", "Discovered by",
-    "Submitted by", "Assisted-by" lines, GitHub username references.
+    Strips: whole paragraphs that name a GitHub user, plus "Reported by",
+    "Discovered by", "Submitted by", "Assisted-by" lines.
+
+    A paragraph is removed entirely rather than having the handle replaced,
+    because a handle rarely appears alone: "### Credit: alice (Alice Smith)"
+    also carries a real name that appears nowhere in the advisory metadata,
+    so redacting only the handle would still publish the name.
+
+    This is deliberately conservative and not exhaustive. A "## Credits"
+    heading with handles in later paragraphs loses those paragraphs but may
+    keep the heading. Always review the dry-run output before applying.
     """
-    lines = description.splitlines()
+    # Paragraphs are blank-line separated.
+    paragraphs = [
+        para
+        for para in re.split(r"\n\s*\n", description)
+        if not names_a_user(para, reporter_login)
+    ]
+    lines = "\n\n".join(paragraphs).splitlines()
     scrubbed = []
     for line in lines:
         # Skip lines that attribute the report to someone.
@@ -103,39 +145,12 @@ def scrub_description(description, reporter_login):
         ):
             continue
 
-        # Replace @reporter mentions with generic text.
-        line = re.sub(
-            rf"@{re.escape(reporter_login)}\b",
-            "[reporter]",
-            line,
-            flags=re.IGNORECASE,
-        )
         scrubbed.append(line)
 
     return "\n".join(scrubbed).strip()
 
 
-def format_issue_body(adv, scrubbed_desc, author):
-    """Build the issue body from the advisory data."""
-    parts = []
-
-    # Origin note.
-    parts.append(
-        f"> Downgraded from security advisory {adv['ghsa_id']}. Identifying "
-        f"details have been removed. @{author} reviewed the original issue "
-        f"and [determined that a security response is not required](https://github.com/open-telemetry/sig-security/blob/main/security-response.md)."
-    )
-    parts.append("")
-
-    parts.append("")
-
-    # Main description.
-    parts.append(scrubbed_desc)
-
-    return "\n".join(parts)
-
-
-def create_issue(repo, title, body, labels, dry_run):
+def create_issue(repo, title, body, labels):
     """Create a GitHub issue via gh CLI."""
     cmd = [
         "gh", "issue", "create",
@@ -145,18 +160,6 @@ def create_issue(repo, title, body, labels, dry_run):
     ]
     for label in labels:
         cmd += ["--label", label]
-
-    if dry_run:
-        print("Would create issue:")
-        print(f"  Repo:   {repo}")
-        print(f"  Title:  {title}")
-        print(f"  Labels: {', '.join(labels) if labels else '(none)'}")
-        print(f"  Body length: {len(body)} chars")
-        print()
-        print("--- Issue body preview ---")
-        print(body)
-        print("--- End preview ---")
-        return None
 
     result = subprocess.run(cmd, input=body, capture_output=True, text=True)
     if result.returncode != 0:
@@ -187,6 +190,15 @@ def main():
         help="Repository to create the issue in (defaults to --repo)",
     )
     parser.add_argument(
+        "--title",
+        help="Public issue title (required for scanner reports)",
+    )
+    parser.add_argument(
+        "--body-file",
+        type=argparse.FileType("r", encoding="utf-8"),
+        help="Reviewed public issue body; use - for stdin (required for scanner reports)",
+    )
+    parser.add_argument(
         "--label",
         action="append",
         default=[],
@@ -194,10 +206,14 @@ def main():
     )
     parser.add_argument(
         "--apply",
-        action="store_true",
-        help="Actually create the issue (default is dry-run / preview)",
+        metavar="REVIEW_ID",
+        help="Create the issue and close the advisory using the ID from the preview",
     )
     args = parser.parse_args()
+    if args.title is not None:
+        args.title = args.title.strip()
+        if len(args.title.splitlines()) != 1:
+            parser.error("--title must be a non-empty single line")
 
     # The positional arg may be a bare GHSA ID or a full advisory URL.
     url_repo, ghsa_id = parse_advisory_arg(args.ghsa_id)
@@ -211,51 +227,72 @@ def main():
     print(f"Fetching {ghsa_id} from {source_repo}...")
     adv = fetch_advisory(source_repo, ghsa_id)
 
+    if adv["state"] not in {"triage", "draft"}:
+        parser.error(f"advisory is {adv['state']}; expected triage or draft")
     summary = adv["summary"]
-    reporter = adv.get("author", {}).get("login", "unknown")
-    description = adv.get("description", "")
-    severity = adv.get("severity") or "unset"
-    state = adv["state"]
+    description = adv.get("description") or ""
+    reporter = (adv.get("author") or {}).get("login", "")
+    credits = [c.get("login") for c in adv.get("credits") or []]
+    if (
+        any((login or "").lower() == "oss-scanner" for login in [reporter, *credits])
+        or SCANNER_RE.search(f"{summary}\n{description}")
+    ):
+        if args.title is None or args.body_file is None:
+            parser.error("scanner report: review its private comments and supply --title and --body-file")
 
-    print(f"  Summary:  {summary[:80]}")
-    print(f"  Severity: {severity}")
-    print(f"  State:    {state}")
-    print(f"  Reporter: [REDACTED]")
-    print()
-
-    # Scrub and build the issue.
-    scrubbed = scrub_description(description, reporter)
-    author, err = gh_api("/user")
-    if err or not author:
-        print("ERROR: Could not determine authenticated user.", file=sys.stderr)
-        sys.exit(1)
-    author_login = author["login"]
-    title = summary
-    body = format_issue_body(adv, scrubbed, author_login)
-
-    # Create or preview.
+    title = args.title or summary
+    if args.body_file is not None:
+        body = args.body_file.read()
+    else:
+        body = scrub_description(description, reporter)
+        if args.title is not None:
+            body = "\n".join(
+                title if line.strip() == summary else line for line in body.splitlines()
+            )
+    if not body.strip():
+        parser.error("no public issue description remains; supply --body-file")
     labels = args.label or ["bug"]
-    issue_url = create_issue(target_repo, title, body, labels, dry_run=not args.apply)
-
-    if issue_url:
-        print(f"\nIssue created: {issue_url}")
-
-        # Close the advisory and append a note linking to the issue.
-        close_note = (
-            f"{description}\n\n---\n\n"
-            f"Reviewed and converted to a public issue: {issue_url}"
+    public_text = "\n".join([title, body, *labels])
+    if (
+        ADVISORY_METADATA_RE.search(public_text) or SCANNER_RE.search(public_text)
+        or names_a_user(public_text, reporter)
+    ):
+        parser.error(
+            "public wording contains advisory metadata or a user reference; "
+            "review the title, body and labels before publishing"
         )
-        payload = json.dumps({"state": "closed", "description": close_note})
-        _, err = gh_api(
-            f"/repos/{source_repo}/security-advisories/{ghsa_id}",
-            method="PATCH",
-            input_data=payload,
+
+    review = hashlib.sha256(json.dumps([
+        source_repo, ghsa_id, adv.get("updated_at"), target_repo, title, body, labels,
+    ]).encode()).hexdigest()
+    if args.apply is None:
+        print(f"Public issue: {target_repo}")
+        print(f"Title: {title}")
+        print(f"Labels: {', '.join(labels)}")
+        print(f"\n--- Public issue body ---\n{body}\n--- End public issue body ---")
+        print(f"On apply: create this issue, link it from {ghsa_id}, and close the advisory.")
+        print(f"Preview only. Review ID: {review}")
+        return
+    if args.apply != review:
+        parser.error("review ID differs; preview the current wording and destination again")
+
+    issue_url = create_issue(target_repo, title, body, labels)
+    if not issue_url:
+        sys.exit("ERROR: No issue URL returned; check the target repository before retrying.")
+    print(f"\nIssue created: {issue_url}", flush=True)
+
+    close_note = f"{description}\n\n---\n\nReviewed and converted to a public issue: {issue_url}"
+    _, err = gh_api(
+        f"/repos/{source_repo}/security-advisories/{ghsa_id}",
+        method="PATCH",
+        input_data=json.dumps({"state": "closed", "description": close_note}),
+    )
+    if err:
+        sys.exit(
+            f"ERROR: {issue_url} exists but closing {ghsa_id} failed: {err}\n"
+            "Link the existing issue and close the advisory manually; do not publish again."
         )
-        if err:
-            print(f"\nWARNING: Failed to close advisory: {err}", file=sys.stderr)
-            print(f"Manually close {ghsa_id}.")
-        else:
-            print(f"Advisory {ghsa_id} closed.")
+    print(f"Advisory {ghsa_id} closed.")
 
 
 if __name__ == "__main__":
