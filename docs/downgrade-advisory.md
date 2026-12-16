@@ -31,9 +31,19 @@ In an approved private agent session in this repository, use the
 The skill helps the maintainer read the private discussion, identify any
 existing public work, and describe the bug accurately for users. OSS Scanner
 reports often put the useful details in a comment rather than the advisory
-description. The script requires a public title and body for these reports;
-it never copies the comments, scanner banner, or a link to the advisory into
-the issue. You can also prepare the wording yourself without using an agent.
+description. To find the scanner's marked technical comment without an
+agent, run this command in a private terminal:
+
+```bash
+advisory=https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx
+python3 tools/downgrade-advisory.py "$advisory" --preview-scanner-report
+```
+
+This prints a private drafting reference, not a public issue preview. If
+the tool cannot identify one non-empty report, review the discussion
+manually. Review other comments for qualifications before drafting. Write
+a separate public title and body that omit private details and reproducers,
+then use those for the public preview.
 
 After closure, the skill puts the numbered public issue link on the first
 line of the private advisory and posts the issue URL alone as a closing
@@ -72,6 +82,7 @@ a URL is given, the repository it points at is used as the source.
 | Flag | Description |
 | ---- | ----------- |
 | `--apply REVIEW_ID` | Publish the approved preview and close the advisory. Omit for a read-only preview. |
+| `--preview-scanner-report` | Show the marked scanner comment in a private terminal. Cannot be combined with `--apply`. |
 | `--repo OWNER/REPO` | Source repository. Defaults to the `$REPO` environment variable, then to `open-telemetry/opentelemetry-collector-contrib`. |
 | `--target-repo OWNER/REPO` | Repository to create the issue in. Defaults to the source repository. |
 | `--title TITLE` | Public issue title. Required for scanner reports. Replaces standalone copies of the original summary in a fallback body. |

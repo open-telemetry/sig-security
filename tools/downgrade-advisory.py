@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 DEFAULT_REPO = "open-telemetry/opentelemetry-collector-contrib"
+SCANNER_LOGIN = "oss-scanner"
 
 # Matches a GitHub security-advisory URL, capturing "owner/repo" and the GHSA ID.
 ADVISORY_URL_RE = re.compile(
@@ -102,6 +103,37 @@ def fetch_advisory(repo, ghsa_id):
             )
         sys.exit(1)
     return data
+
+
+def fetch_scanner_report(repo, ghsa_id):
+    """Find the scanner's marked technical comment for private review."""
+    endpoint = f"/repos/{repo}/security-advisories/{ghsa_id}/comments"
+    reports = []
+    page = 1
+    while True:
+        comments, err = gh_api(f"{endpoint}?per_page=100&page={page}")
+        if err or not isinstance(comments, list):
+            sys.exit(
+                f"ERROR: Failed to fetch comments for {ghsa_id}: {err or 'invalid response'}"
+            )
+        for comment in comments:
+            login = (comment.get("user") or {}).get("login") or ""
+            body = (comment.get("body") or "").lstrip()
+            heading, _, report = body.partition("\n")
+            if login.lower() == SCANNER_LOGIN and heading.startswith(
+                "**Technical details of this report.**"
+            ):
+                reports.append(report.strip())
+        if len(comments) < 100:
+            break
+        page += 1
+
+    if len(reports) != 1 or not reports[0]:
+        sys.exit(
+            f"ERROR: Expected exactly one non-empty technical details comment "
+            f"from {SCANNER_LOGIN} on {ghsa_id}. Review the advisory manually."
+        )
+    return reports[0]
 
 
 def scrub_description(description, reporter_login):
@@ -204,7 +236,13 @@ def main():
         default=[],
         help="Labels to add to the issue (can be repeated)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--preview-scanner-report",
+        action="store_true",
+        help="Show the scanner's technical comment for private drafting only",
+    )
+    mode.add_argument(
         "--apply",
         metavar="REVIEW_ID",
         help="Create the issue and close the advisory using the ID from the preview",
@@ -233,12 +271,24 @@ def main():
     description = adv.get("description") or ""
     reporter = (adv.get("author") or {}).get("login", "")
     credits = [c.get("login") for c in adv.get("credits") or []]
-    if (
-        any((login or "").lower() == "oss-scanner" for login in [reporter, *credits])
-        or SCANNER_RE.search(f"{summary}\n{description}")
-    ):
-        if args.title is None or args.body_file is None:
-            parser.error("scanner report: review its private comments and supply --title and --body-file")
+    is_scanner_report = (
+        any((login or "").lower() == SCANNER_LOGIN for login in [reporter, *credits])
+        or SCANNER_RE.search(f"{summary}\n{description}") is not None
+    )
+    if args.preview_scanner_report:
+        if not is_scanner_report:
+            parser.error("--preview-scanner-report requires a scanner report")
+        report = fetch_scanner_report(source_repo, ghsa_id)
+        print(
+            f"\n--- Private scanner comment; do not publish ---\n{report}\n"
+            "--- End private comment ---"
+        )
+        return
+    if is_scanner_report and (args.title is None or args.body_file is None):
+        parser.error(
+            "scanner report: use --preview-scanner-report in a private session to find "
+            "the technical comment, then supply a reviewed --title and --body-file"
+        )
 
     title = args.title or summary
     if args.body_file is not None:
