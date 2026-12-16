@@ -5,6 +5,10 @@ Preview an ordinary public issue, then publish the reviewed text and link
 to the issue from the private advisory. For help drafting from private
 comments, use the downgrade-advisory skill in an approved private session.
 
+For OSS Scanner reports, run with just the advisory to read the technical
+comment in a private terminal. Supply --title and --body-file to preview
+public wording instead.
+
 This is a "downgrade" operation: the maintainer decides the report
 does not warrant a CVE and instead publishes it as a regular issue.
 
@@ -223,12 +227,12 @@ def main():
     )
     parser.add_argument(
         "--title",
-        help="Public issue title (required for scanner reports)",
+        help="Public issue title (required for public previews of scanner reports)",
     )
     parser.add_argument(
         "--body-file",
         type=argparse.FileType("r", encoding="utf-8"),
-        help="Reviewed public issue body; use - for stdin (required for scanner reports)",
+        help="Reviewed public issue body; use - for stdin",
     )
     parser.add_argument(
         "--label",
@@ -236,13 +240,7 @@ def main():
         default=[],
         help="Labels to add to the issue (can be repeated)",
     )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--preview-scanner-report",
-        action="store_true",
-        help="Show the scanner's technical comment for private drafting only",
-    )
-    mode.add_argument(
+    parser.add_argument(
         "--apply",
         metavar="REVIEW_ID",
         help="Create the issue and close the advisory using the ID from the preview",
@@ -275,20 +273,24 @@ def main():
         any((login or "").lower() == SCANNER_LOGIN for login in [reporter, *credits])
         or SCANNER_RE.search(f"{summary}\n{description}") is not None
     )
-    if args.preview_scanner_report:
-        if not is_scanner_report:
-            parser.error("--preview-scanner-report requires a scanner report")
+    if is_scanner_report and (args.title is None or args.body_file is None):
+        if (
+            args.title is not None or args.body_file is not None
+            or args.target_repo is not None or args.label or args.apply is not None
+        ):
+            parser.error("scanner report: supply both --title and --body-file for public wording")
+        if not sys.stdout.isatty():
+            parser.error(
+                "scanner report: run in a private terminal to read the comment, "
+                "or supply both --title and --body-file for a public preview"
+            )
         report = fetch_scanner_report(source_repo, ghsa_id)
         print(
             f"\n--- Private scanner comment; do not publish ---\n{report}\n"
-            "--- End private comment ---"
+            "--- End private comment ---\n\n"
+            "For a public preview, supply a reviewed --title and --body-file."
         )
         return
-    if is_scanner_report and (args.title is None or args.body_file is None):
-        parser.error(
-            "scanner report: use --preview-scanner-report in a private session to find "
-            "the technical comment, then supply a reviewed --title and --body-file"
-        )
 
     title = args.title or summary
     if args.body_file is not None:

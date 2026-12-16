@@ -36,13 +36,14 @@ agent, run this command in a private terminal:
 
 ```bash
 advisory=https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx
-python3 tools/downgrade-advisory.py "$advisory" --preview-scanner-report
+python3 tools/downgrade-advisory.py "$advisory"
 ```
 
-This prints a private drafting reference, not a public issue preview. If
-the tool cannot identify one non-empty report, review the discussion
-manually. Review other comments for qualifications before drafting. Write
-a separate public title and body that omit private details and reproducers,
+For scanner reports, this displays the private comment for drafting and
+requires terminal output so the comment is not sent to a pipe or file.
+If the tool cannot identify one non-empty report, review the discussion
+manually. Review other comments for qualifications before drafting. Write a
+separate public title and body that omit private details and reproducers,
 then use those for the public preview.
 
 After closure, the skill puts the numbered public issue link on the first
@@ -82,9 +83,8 @@ a URL is given, the repository it points at is used as the source.
 | Flag | Description |
 | ---- | ----------- |
 | `--apply REVIEW_ID` | Publish the approved preview and close the advisory. Omit for a read-only preview. |
-| `--preview-scanner-report` | Show the marked scanner comment in a private terminal. Cannot be combined with `--apply`. |
 | `--repo OWNER/REPO` | Source repository. Defaults to the `$REPO` environment variable, then to `open-telemetry/opentelemetry-collector-contrib`. |
 | `--target-repo OWNER/REPO` | Repository to create the issue in. Defaults to the source repository. |
-| `--title TITLE` | Public issue title. Required for scanner reports. Replaces standalone copies of the original summary in a fallback body. |
-| `--body-file FILE` | Public issue body, used as supplied. Use `-` for stdin. Required for scanner reports. |
+| `--title TITLE` | Public issue title. Required for public previews of scanner reports. Replaces standalone copies of the original summary in a fallback body. |
+| `--body-file FILE` | Public issue body, used as supplied. Use `-` for stdin. Required for public previews of scanner reports. |
 | `--label LABEL` | Label to add to the issue, repeatable. Defaults to `bug`. |
